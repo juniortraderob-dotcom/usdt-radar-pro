@@ -1,7 +1,5 @@
-
 const EXCHANGES = [
-  'Binance', 'OKX', 'Bybit', 'Bitget',
-  'MEXC'
+  'Binance', 'OKX', 'Bybit', 'Bitget'
 ];
 
 const PENDING = 'Integração pendente';
@@ -106,41 +104,6 @@ async function getBinanceQuote() {
   throw lastError || new Error('Binance indisponível');
 }
 
-async function getMexcQuote() {
-  const symbol = 'BRLUSDT';
-
-  const info = await fetchJson(
-    `https://api.mexc.com/api/v3/exchangeInfo?symbol=${symbol}`
-  );
-
-  if (!info.symbols?.some(item => item.symbol === symbol)) {
-    throw new Error('Par BRLUSDT não encontrado');
-  }
-
-  const book = await fetchJson(
-    `https://api.mexc.com/api/v3/depth?symbol=${symbol}&limit=5`
-  );
-
-  if (!validLevel(book.bids?.[0]) || !validLevel(book.asks?.[0])) {
-    throw new Error('Livro MEXC sem ofertas válidas');
-  }
-
-  const bidBRL = Number(book.bids[0][0]);
-  const bidQtyBRL = Number(book.bids[0][1]);
-  const askBRL = Number(book.asks[0][0]);
-  const askQtyBRL = Number(book.asks[0][1]);
-
-  // Inverte BRL/USDT para apresentar USDT/BRL.
-  return {
-    exchange: 'MEXC',
-    pair: 'USDT/BRL',
-    bid: 1 / askBRL,
-    bidQuantity: askQtyBRL * askBRL,
-    ask: 1 / bidBRL,
-    askQuantity: bidQtyBRL * bidBRL
-  };
-}
-
 async function getOkxQuote() {
   const data = await fetchJson(
     'https://www.okx.com/api/v5/market/books?instId=USDT-BRL&sz=5'
@@ -207,8 +170,7 @@ export async function onRequestGet(context) {
       ['Binance', getBinanceQuote],
       ['OKX', getOkxQuote],
       ['Bybit', getBybitQuote],
-      ['Bitget', getBitgetQuote],
-      ['MEXC', getMexcQuote]
+      ['Bitget', getBitgetQuote]
     ];
 
     const results = await Promise.allSettled(
