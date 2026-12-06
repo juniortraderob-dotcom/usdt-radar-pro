@@ -1,16 +1,14 @@
 const $ = id => document.getElementById(id);
 
 const names = [
-  'Binance', 'OKX', 'Bybit', 'Bitget',
-  'MEXC'
+  'Binance', 'OKX', 'Bybit', 'Bitget'
 ];
 
 const tradeUrls = {
   Binance: 'https://www.binance.com/pt-BR/trade/USDT_BRL?type=spot',
   OKX: 'https://www.okx.com/trade-spot/usdt-brl',
   Bybit: 'https://www.bybit.com/trade/spot/USDT/BRL',
-  Bitget: 'https://www.bitget.com/spot/USDTBRL',
-  MEXC: 'https://www.mexc.com/exchange/BRL_USDT'
+  Bitget: 'https://www.bitget.com/spot/USDTBRL'
 };
 
 let latestOpportunities = [];
@@ -736,20 +734,6 @@ function playTone() {
 }
 
 // =====================================================
-// REGRA ESPECIAL DA MEXC
-// =====================================================
-
-function getAlertThreshold(item, configuredThreshold) {
-  const involvesMexc =
-    item.buyExchange.toUpperCase().includes('MEXC') ||
-    item.sellExchange.toUpperCase().includes('MEXC');
-
-  return involvesMexc
-    ? Math.max(Number(configuredThreshold) || 0, 1.30)
-    : Number(configuredThreshold) || 0;
-}
-
-// =====================================================
 // MENSAGEM POSITIVA DO TELEGRAM
 // =====================================================
 
@@ -820,10 +804,7 @@ function checkSoundAlerts(opportunities) {
   const qualifying = opportunities
     .filter(item =>
       item.spread > 0 &&
-      item.spread >= getAlertThreshold(
-        item,
-        settings.positiveThreshold
-      )
+      item.spread >= settings.positiveThreshold
     )
     .sort((a, b) => b.spread - a.spread);
 
