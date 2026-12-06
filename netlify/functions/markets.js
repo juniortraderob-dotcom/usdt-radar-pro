@@ -1,4 +1,3 @@
-
 const exchanges = [
   'Binance',
   'OKX',
@@ -6,7 +5,6 @@ const exchanges = [
   'Bybit',
   'Ripio',
   'Bitget',
-  'MEXC',
   'KuCoin',
   'Foxbit'
 ];
@@ -316,73 +314,6 @@ async function getBitgetQuote(pair) {
   };
 }
 
-async function getMexcQuote(pair) {
-  if (pair !== 'USDT/BRL') {
-    return { status: 'Par não disponível', quote: null };
-  }
-
-  const symbol = 'BRLUSDT';
-
-  const instruments = await getJson(
-    `https://api.mexc.com/api/v3/exchangeInfo?symbol=${symbol}`
-  );
-
-  const market = instruments.symbols?.find(
-    item =>
-      item.symbol === symbol &&
-      Number(item.status) === 1 &&
-      item.isSpotTradingAllowed === true
-  );
-
-  if (!market) {
-    return { status: 'Par não disponível', quote: null };
-  }
-
-  const book = await getJson(
-    `https://api.mexc.com/api/v3/depth?symbol=${symbol}&limit=5`
-  );
-
-  if (!book.bids?.length || !book.asks?.length) {
-    return { status: 'Livro vazio', quote: null };
-  }
-
-  const originalBid = Number(book.bids[0][0]);
-  const originalBidQuantity = Number(book.bids[0][1]);
-
-  const originalAsk = Number(book.asks[0][0]);
-  const originalAskQuantity = Number(book.asks[0][1]);
-
-  if (
-    originalBid <= 0 ||
-    originalAsk <= 0 ||
-    originalBidQuantity <= 0 ||
-    originalAskQuantity <= 0
-  ) {
-    return { status: 'Dados inválidos', quote: null };
-  }
-
-  const normalizedBid = 1 / originalAsk;
-  const normalizedAsk = 1 / originalBid;
-
-  const normalizedBidQuantity =
-    originalAskQuantity * originalAsk;
-
-  const normalizedAskQuantity =
-    originalBidQuantity * originalBid;
-
-  return {
-    status: 'Online',
-    quote: makeQuote(
-      'MEXC',
-      pair,
-      normalizedBid,
-      normalizedBidQuantity,
-      normalizedAsk,
-      normalizedAskQuantity
-    )
-  };
-}
-
 async function getKucoinQuote(pair) {
   const symbol = pair.replace('/', '-');
 
@@ -493,7 +424,6 @@ exports.handler = async event => {
     ['Bybit', getBybitQuote],
     ['Ripio', getRipioQuote],
     ['Bitget', getBitgetQuote],
-    ['MEXC', getMexcQuote],
     ['KuCoin', getKucoinQuote],
     ['Foxbit', getFoxbitQuote]
   ];
