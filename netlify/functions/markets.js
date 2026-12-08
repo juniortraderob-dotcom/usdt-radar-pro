@@ -289,15 +289,18 @@ async function getBitgetQuote(pair) {
     return { status: 'Par não disponível', quote: null };
   }
 
+  // Usa o endpoint público v2 de livro spot, compatível com a consulta
+  // de instrumentos acima e documentado pela Bitget para o mercado Spot.
   const result = await getJson(
-    `https://api.bitget.com/api/v3/market/orderbook?category=SPOT&symbol=${symbol}&limit=5`
+    `https://api.bitget.com/api/v2/spot/market/orderbook?symbol=${symbol}&type=step0&limit=5`
   );
 
   if (result.code !== '00000') {
-    throw new Error(result.msg || 'Erro livro Bitget');
+    const code = result.code ? ` (${result.code})` : '';
+    throw new Error(`Bitget livro${code}: ${result.msg || 'resposta inválida'}`);
   }
 
-  if (!result.data?.b?.length || !result.data?.a?.length) {
+  if (!result.data?.bids?.length || !result.data?.asks?.length) {
     return { status: 'Livro vazio', quote: null };
   }
 
@@ -306,10 +309,10 @@ async function getBitgetQuote(pair) {
     quote: makeQuote(
       'Bitget',
       pair,
-      result.data.b[0][0],
-      result.data.b[0][1],
-      result.data.a[0][0],
-      result.data.a[0][1]
+      result.data.bids[0][0],
+      result.data.bids[0][1],
+      result.data.asks[0][0],
+      result.data.asks[0][1]
     )
   };
 }
