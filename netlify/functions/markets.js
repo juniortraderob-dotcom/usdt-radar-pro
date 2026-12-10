@@ -29,7 +29,14 @@ async function getJson(url, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+    let detail = '';
+    try {
+      detail = (await response.text()).replace(/[\\r\\n]/g, ' ').slice(0, 180);
+    } catch (_) {}
+
+    throw new Error(
+      `HTTP ${response.status}${detail ? `: ${detail}` : ''}`
+    );
   }
 
   return response.json();
@@ -189,8 +196,10 @@ async function getKrakenQuote(pair) {
 async function getBybitQuote(pair) {
   const symbol = pair.replace('/', '');
 
+  // A Bybit pode responder com erro para símbolos inexistentes.
+  // Consultamos o catálogo Spot e verificamos o símbolo localmente.
   const instruments = await getJson(
-    `https://api.bybit.com/v5/market/instruments-info?category=spot&symbol=${symbol}`
+    'https://api.bybit.com/v5/market/instruments-info?category=spot'
   );
 
   if (instruments.retCode !== 0) {
