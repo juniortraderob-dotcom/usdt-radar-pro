@@ -1027,14 +1027,17 @@ function renderOpportunities() {
 // CONSULTA DA API
 // =====================================================
 
+let refreshRequestId = 0;
+
 async function refresh() {
-  $('updated').textContent = 'Consultando...';
+  const requestId = ++refreshRequestId;
+  const requestedPair = $('pair').value;
+
+  $('updated').textContent = 'Consultando ' + requestedPair + '...';
 
   try {
-    const pair = $('pair').value;
-
     const response = await fetch(
-      '/api/markets?pair=' + encodeURIComponent(pair),
+      '/api/markets?pair=' + encodeURIComponent(requestedPair),
       { cache: 'no-store' }
     );
 
@@ -1044,9 +1047,23 @@ async function refresh() {
 
     const data = await response.json();
 
+    // Ignora respostas antigas se o usuário trocou o par durante a consulta.
+    if (requestId !== refreshRequestId || $('pair').value !== requestedPair) {
+      return;
+    }
+
     latestStatuses = data.statuses || {};
 
-    const quotes = data.quotes || [];
+    // Proteção essencial: nunca exibe USDT quando USDC está selecionado,
+    // nem USDC quando USDT está selecionado.
+    const receivedQuotes = Array.isArray(data.quotes)
+      ? data.quotes
+      : [];
+
+    const quotes = receivedQuotes.filter(quote =>
+      quote &&
+      String(quote.pair || '').toUpperCase() === requestedPair
+    );
 
     renderExchanges(latestStatuses);
 
@@ -1064,10 +1081,18 @@ async function refresh() {
     renderOpportunities();
 
     $('updated').textContent =
-      new Date().toLocaleTimeString('pt-BR');
+      new Date().toLocaleTimeString('pt-BR') +
+      (receivedQuotes.length > 0 && quotes.length === 0
+        ? ' · API retornou par diferente de ' + requestedPair
+        : '');
 
   } catch (error) {
+    if (requestId !== refreshRequestId) return;
+
     console.error(error);
+
+    latestOpportunities = [];
+    renderOpportunities();
 
     $('updated').textContent = 'Erro na consulta';
 
@@ -1089,6 +1114,8 @@ $('refresh').addEventListener('click', refresh);
 
 $('pair').addEventListener('change', () => {
   activePositiveAlertKeys.clear();
+  latestOpportunities = [];
+  renderOpportunities();
   refresh();
 });
 
