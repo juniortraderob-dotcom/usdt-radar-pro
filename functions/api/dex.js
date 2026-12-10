@@ -1,30 +1,59 @@
-
 const PARASWAP_API_URL = 'https://api.paraswap.io/prices';
 const PARASWAP_VERSION = '6.2';
 
-const USDT = {
-  symbol: 'USDT',
-  address: '0xc2132D05D31c914a87C6611c10748AEb04B58e8F',
-  decimals: 6
+const STABLECOINS = {
+  USDT: {
+    symbol: 'USDT',
+    address: '0xc2132D05D31c914a87C6611c10748AEb04B58e8F',
+    decimals: 6
+  },
+  USDC: {
+    symbol: 'USDC',
+    // USDC nativo oficial da Circle na Polygon PoS.
+    address: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
+    decimals: 6
+  }
 };
 
 const TOKENS = {
   'USDT/BRLA': {
-    symbol: 'BRLA',
-    address: '0xe6a537a407488807f0bbeb0038b79004f19dddfb',
-    decimals: 18
+    stablecoin: 'USDT',
+    token: {
+      symbol: 'BRLA',
+      address: '0xe6a537a407488807f0bbeb0038b79004f19dddfb',
+      decimals: 18
+    }
   },
   'USDT/BRZ': {
-    symbol: 'BRZ',
-    address: '0x4eD141110F6EeeAbA9A1df36d8c26f684d2475Dc',
-    decimals: 18
+    stablecoin: 'USDT',
+    token: {
+      symbol: 'BRZ',
+      address: '0x4eD141110F6EeeAbA9A1df36d8c26f684d2475Dc',
+      decimals: 18
+    }
+  },
+  'USDC/BRLA': {
+    stablecoin: 'USDC',
+    token: {
+      symbol: 'BRLA',
+      address: '0xe6a537a407488807f0bbeb0038b79004f19dddfb',
+      decimals: 18
+    }
+  },
+  'USDC/BRZ': {
+    stablecoin: 'USDC',
+    token: {
+      symbol: 'BRZ',
+      address: '0x4eD141110F6EeeAbA9A1df36d8c26f684d2475Dc',
+      decimals: 18
+    }
   }
 };
 
 function parseUnits(value, decimals) {
   const normalized = String(value).trim().replace(',', '.');
 
-  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+  if (!/^\\d+(\\.\\d+)?$/.test(normalized)) {
     throw new Error('Quantidade inválida.');
   }
 
@@ -143,23 +172,29 @@ export async function onRequestGet(context) {
   const url = new URL(context.request.url);
 
   const pair = url.searchParams.get('pair') || 'USDT/BRLA';
-  const token = TOKENS[pair];
+  const pairConfig = TOKENS[pair];
 
-  if (!token) {
+  if (!pairConfig) {
     return Response.json(
-      { error: 'Use USDT/BRLA ou USDT/BRZ.' },
+      {
+        error: 'Use USDT/BRLA, USDT/BRZ, USDC/BRLA ou USDC/BRZ.',
+        supportedPairs: Object.keys(TOKENS)
+      },
       { status: 400 }
     );
   }
+
+  const stablecoin = STABLECOINS[pairConfig.stablecoin];
+  const token = pairConfig.token;
 
   const capital = url.searchParams.get('capital') || '1000';
   const reverseCapital = url.searchParams.get('reverseCapital') || '1000';
 
   try {
     const tokenRaw = parseUnits(capital, token.decimals);
-    const usdtRaw = parseUnits(reverseCapital, USDT.decimals);
+    const stablecoinRaw = parseUnits(reverseCapital, stablecoin.decimals);
 
-    if (tokenRaw <= 0n || usdtRaw <= 0n) {
+    if (tokenRaw <= 0n || stablecoinRaw <= 0n) {
       throw new Error('As quantidades devem ser maiores que zero.');
     }
   } catch (error) {
@@ -170,8 +205,8 @@ export async function onRequestGet(context) {
   }
 
   const [tokenToUsdt, usdtToToken] = await Promise.all([
-    safeQuote(token, USDT, capital),
-    safeQuote(USDT, token, reverseCapital)
+    safeQuote(token, stablecoin, capital),
+    safeQuote(stablecoin, token, reverseCapital)
   ]);
 
   const successfulQuotes = [
@@ -185,12 +220,18 @@ export async function onRequestGet(context) {
     network: 'Polygon',
     chainId: 137,
     pair,
+    stablecoin: stablecoin.symbol,
 
     inputs: {
       tokenAmount: String(capital).replace(',', '.'),
-      usdtAmount: String(reverseCapital).replace(',', '.')
+      stablecoinAmount: String(reverseCapital).replace(',', '.'),
+      usdtAmount: stablecoin.symbol === 'USDT'
+        ? String(reverseCapital).replace(',', '.')
+        : null
     },
 
+    // Os nomes tokenToUsdt/usdtToToken são mantidos por compatibilidade
+    // com o frontend existente. Os símbolos reais vêm em cada cotação.
     directions: {
       tokenToUsdt,
       usdtToToken
