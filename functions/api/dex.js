@@ -53,7 +53,8 @@ const TOKENS = {
 function parseUnits(value, decimals) {
   const normalized = String(value).trim().replace(',', '.');
 
-  if (!/^\\d+(\\.\\d+)?$/.test(normalized)) {
+  // Aceita números inteiros ou decimais, com ponto ou vírgula.
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
     throw new Error('Quantidade inválida.');
   }
 
@@ -230,8 +231,8 @@ export async function onRequestGet(context) {
         : null
     },
 
-    // Os nomes tokenToUsdt/usdtToToken são mantidos por compatibilidade
-    // com o frontend existente. Os símbolos reais vêm em cada cotação.
+    // Mantém os nomes antigos para compatibilidade com a interface.
+    // Os símbolos efetivos são informados em cada cotação.
     directions: {
       tokenToUsdt,
       usdtToToken
