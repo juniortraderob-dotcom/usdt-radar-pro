@@ -1,19 +1,17 @@
-
 (() => {
   const $ = id => document.getElementById(id);
 
   const DEX = 'LlamaSwap';
 
   const DEX_REFERENCE_DIFFERENCE = 5.22;
-  const DEX_REFERENCE_USDT = 500;
+  const DEX_REFERENCE_STABLE_AMOUNT = 500;
 
-  // SOMENTE AS CINCO CORRETORAS MANTIDAS NO RADAR
+  // Corretoras centralizadas mantidas no radar.
   const CEX = [
     'Binance',
     'OKX',
     'Bybit',
-    'Bitget',
-    'MEXC'
+    'Bitget'
   ];
 
   let opportunities = [];
@@ -47,6 +45,36 @@
 
   const capital = () =>
     Math.max(0, Number($('capital')?.value) || 0);
+
+  // O seletor DEX usa pares como USDT/BRLA, USDT/BRZ,
+  // USDC/BRLA e USDC/BRZ. A CEX correspondente usa /BRL.
+  function selectedStablecoin(pair) {
+    return String(pair || '').toUpperCase().startsWith('USDC/')
+      ? 'USDC'
+      : 'USDT';
+  }
+
+  function ensureDexPairOptions(select) {
+    if (!select) return;
+
+    const existing = new Set(
+      Array.from(select.options).map(option => option.value)
+    );
+
+    const additions = [
+      ['USDC/BRLA', 'USDC/BRLA'],
+      ['USDC/BRZ', 'USDC/BRZ']
+    ];
+
+    for (const [value, label] of additions) {
+      if (!existing.has(value)) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        select.appendChild(option);
+      }
+    }
+  }
 
   // =====================================================
   // NEGRITO UNICODE
@@ -103,7 +131,7 @@
   // CÁLCULO DAS DUAS DIREÇÕES
   // =====================================================
 
-  function calculate(quotes, data) {
+  function calculate(quotes, data, stablecoin = 'USDT') {
     const directions = data?.directions;
     const cap = capital();
 
@@ -111,7 +139,7 @@
 
     const result = [];
 
-    // DIREÇÃO 1: COMPRA USDT NA LLAMASWAP E VENDE NA CORRETORA
+    // DIREÇÃO 1: COMPRA DO ATIVO NA LLAMASWAP E VENDE NA CORRETORA
 
     const dexBuy = directions.tokenToUsdt;
 
@@ -148,8 +176,8 @@
             direction: 'DEX_TO_CEX',
             leftName: quote.exchange,
             rightName: DEX,
-            leftAction: 'VENDER USDT',
-            rightAction: 'COMPRAR USDT',
+            leftAction: `VENDER ${stablecoin}`,
+            rightAction: `COMPRAR ${stablecoin}`,
             leftPrice: bid,
             rightPrice: dexBuyPrice,
             buyLocation: DEX,
@@ -170,7 +198,7 @@
       }
     }
 
-    // DIREÇÃO 2: COMPRA USDT NA CORRETORA E VENDE NA LLAMASWAP
+    // DIREÇÃO 2: COMPRA DO ATIVO NA CORRETORA E VENDE NA LLAMASWAP
 
     const dexSell = directions.usdtToToken;
 
@@ -208,8 +236,8 @@
             direction: 'CEX_TO_DEX',
             leftName: quote.exchange,
             rightName: DEX,
-            leftAction: 'COMPRAR USDT',
-            rightAction: 'VENDER USDT',
+            leftAction: `COMPRAR ${stablecoin}`,
+            rightAction: `VENDER ${stablecoin}`,
             leftPrice: ask,
             rightPrice: dexSellPrice,
             buyLocation: quote.exchange,
@@ -381,6 +409,8 @@
       }
 
       const pair = $('dexPair')?.value || 'USDT/BRLA';
+      const stablecoin = selectedStablecoin(pair);
+      const cexPair = `${stablecoin}/BRL`;
       const cap = capital();
 
       if (!(cap > 0)) {
@@ -388,7 +418,7 @@
       }
 
       const cexResponse = await fetch(
-        '/api/markets?pair=USDT%2FBRL',
+        '/api/markets?pair=' + encodeURIComponent(cexPair),
         { cache: 'no-store' }
       );
 
@@ -453,11 +483,11 @@
       }
 
       console.log('[DEX] Status das direções:', {
-        tokenToUsdt: dexData.directions.tokenToUsdt?.status,
-        usdtToToken: dexData.directions.usdtToToken?.status
+        tokenToStable: dexData.directions.tokenToUsdt?.status,
+        stableToToken: dexData.directions.usdtToToken?.status
       });
 
-      opportunities = calculate(validQuotes, dexData);
+      opportunities = calculate(validQuotes, dexData, stablecoin);
 
       console.log(
         '[DEX] Total de oportunidades calculadas:',
@@ -478,7 +508,7 @@
           dexData.directions.usdtToToken?.status === 'OK';
 
         status.textContent =
-          `LlamaSwap · Compra: ${buyOK ? 'OK' : 'ERRO'} · Venda: ${sellOK ? 'OK' : 'ERRO'} · Referência: R$ ${DEX_REFERENCE_DIFFERENCE.toFixed(2)} / ${DEX_REFERENCE_USDT} USDT`;
+          `LlamaSwap · Ativo: ${stablecoin} · Compra: ${buyOK ? 'OK' : 'ERRO'} · Venda: ${sellOK ? 'OK' : 'ERRO'} · Referência: R$ ${DEX_REFERENCE_DIFFERENCE.toFixed(2)} / ${DEX_REFERENCE_STABLE_AMOUNT} ${stablecoin}`;
       }
     } catch (error) {
       console.error('[DEX] Erro na atualização:', error);
@@ -511,6 +541,7 @@
     );
 
     configureFilters();
+    ensureDexPairOptions($('dexPair'));
 
     $('dexPair')?.addEventListener('change', refresh);
     $('dexBuyFilter')?.addEventListener('change', render);
