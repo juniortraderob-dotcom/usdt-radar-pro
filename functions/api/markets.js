@@ -5,6 +5,21 @@ const EXCHANGES = [
 const PENDING = 'Integração pendente';
 const TIMEOUT_MS = 10000;
 
+const PAIR_CONFIG = {
+  'USDT/BRL': {
+    binance: 'USDTBRL',
+    okx: 'USDT-BRL',
+    bybit: 'USDTBRL',
+    bitget: 'USDTBRL'
+  },
+  'USDC/BRL': {
+    binance: 'USDCBRL',
+    okx: 'USDC-BRL',
+    bybit: 'USDCBRL',
+    bitget: 'USDCBRL'
+  }
+};
+
 async function fetchJson(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -35,14 +50,14 @@ function validLevel(level) {
     Number(level[1]) > 0;
 }
 
-function makeQuote(exchange, bids, asks) {
+function makeQuote(exchange, bids, asks, pair) {
   if (!validLevel(bids?.[0]) || !validLevel(asks?.[0])) {
     throw new Error('Livro sem ofertas válidas');
   }
 
   return {
     exchange,
-    pair: 'USDT/BRL',
+    pair,
     bid: Number(bids[0][0]),
     bidQuantity: Number(bids[0][1]),
     ask: Number(asks[0][0]),
@@ -50,7 +65,10 @@ function makeQuote(exchange, bids, asks) {
   };
 }
 
-async function getBinanceQuote() {
+async function getBinanceQuote(pair) {
+  const symbol = PAIR_CONFIG[pair]?.binance;
+  if (!symbol) throw new Error('Par não configurado na Binance');
+
   // Endpoints oficiais alternativos da Binance para dados públicos.
   const hosts = [
     'https://data-api.binance.vision',
@@ -61,13 +79,12 @@ async function getBinanceQuote() {
 
   let lastError;
 
-  // Primeiro tenta obter o livro de ofertas.
   for (const host of hosts) {
     try {
       const book = await fetchJson(
-        `${host}/api/v3/depth?symbol=USDTBRL&limit=5`
+        `${host}/api/v3/depth?symbol=${symbol}&limit=5`
       );
-      return makeQuote('Binance', book.bids, book.asks);
+      return makeQuote('Binance', book.bids, book.asks, pair);
     } catch (error) {
       lastError = error;
     }
@@ -80,13 +97,14 @@ async function getBinanceQuote() {
   ]) {
     try {
       const ticker = await fetchJson(
-        `${host}/api/v3/ticker/bookTicker?symbol=USDTBRL`
+        `${host}/api/v3/ticker/bookTicker?symbol=${symbol}`
       );
 
       return makeQuote(
         'Binance',
         [[ticker.bidPrice, ticker.bidQty]],
-        [[ticker.askPrice, ticker.askQty]]
+        [[ticker.askPrice, ticker.askQty]],
+        pair
       );
     } catch (error) {
       lastError = error;
@@ -104,40 +122,50 @@ async function getBinanceQuote() {
   throw lastError || new Error('Binance indisponível');
 }
 
-async function getOkxQuote() {
+async function getOkxQuote(pair) {
+  const instId = PAIR_CONFIG[pair]?.okx;
+  if (!instId) throw new Error('Par não configurado na OKX');
+
   const data = await fetchJson(
-    'https://www.okx.com/api/v5/market/books?instId=USDT-BRL&sz=5'
+    `https://www.okx.com/api/v5/market/books?instId=${instId}&sz=5`
   );
 
   if (data.code !== '0' || !data.data?.[0]) {
-    throw new Error(data.msg || 'Par USDT-BRL indisponível na OKX');
+    throw new Error(data.msg || `Par ${instId} indisponível na OKX`);
   }
 
-  return makeQuote('OKX', data.data[0].bids, data.data[0].asks);
+  return makeQuote('OKX', data.data[0].bids, data.data[0].asks, pair);
 }
 
-async function getBybitQuote() {
+async function getBybitQuote(pair) {
+  const symbol = PAIR_CONFIG[pair]?.bybit;
+  if (!symbol) throw new Error('Par não configurado na Bybit');
+
   const data = await fetchJson(
-    'https://api.bybit.com/v5/market/orderbook?category=spot&symbol=USDTBRL&limit=5'
+    `https://api.bybit.com/v5/market/orderbook?category=spot&symbol=${symbol}&limit=5`
   );
 
   if (data.retCode !== 0 || !data.result) {
-    throw new Error(data.retMsg || 'Par USDTBRL indisponível na Bybit');
+    const detail = data.retMsg || 'Resposta inválida da Bybit';
+    throw new Error(`${detail} (símbolo consultado: ${symbol})`);
   }
 
-  return makeQuote('Bybit', data.result.b, data.result.a);
+  return makeQuote('Bybit', data.result.b, data.result.a, pair);
 }
 
-async function getBitgetQuote() {
+async function getBitgetQuote(pair) {
+  const symbol = PAIR_CONFIG[pair]?.bitget;
+  if (!symbol) throw new Error('Par não configurado na Bitget');
+
   const data = await fetchJson(
-    'https://api.bitget.com/api/v3/market/orderbook?category=SPOT&symbol=USDTBRL&limit=5'
+    `https://api.bitget.com/api/v3/market/orderbook?category=SPOT&symbol=${symbol}&limit=5`
   );
 
   if (data.code !== '00000' || !data.data) {
-    throw new Error(data.msg || 'Par USDTBRL indisponível na Bitget');
+    throw new Error(data.msg || `Par ${symbol} indisponível na Bitget`);
   }
 
-  return makeQuote('Bitget', data.data.b, data.data.a);
+  return makeQuote('Bitget', data.data.b, data.data.a, pair);
 }
 
 function errorMessage(error) {
@@ -152,7 +180,11 @@ export async function onRequestGet(context) {
   const requestedPair = url.searchParams.get('pair') || 'USDT/BRL';
 
   const allowedPairs = [
-    'USDT/BRL', 'USDT/BRLA', 'USDT/BRL1', 'USDT/BRZ'
+    'USDT/BRL',
+    'USDC/BRL',
+    'USDT/BRLA',
+    'USDT/BRL1',
+    'USDT/BRZ'
   ];
 
   const pair = allowedPairs.includes(requestedPair)
@@ -165,12 +197,12 @@ export async function onRequestGet(context) {
 
   const quotes = [];
 
-  if (pair === 'USDT/BRL') {
+  if (PAIR_CONFIG[pair]) {
     const integrations = [
-      ['Binance', getBinanceQuote],
-      ['OKX', getOkxQuote],
-      ['Bybit', getBybitQuote],
-      ['Bitget', getBitgetQuote]
+      ['Binance', () => getBinanceQuote(pair)],
+      ['OKX', () => getOkxQuote(pair)],
+      ['Bybit', () => getBybitQuote(pair)],
+      ['Bitget', () => getBitgetQuote(pair)]
     ];
 
     const results = await Promise.allSettled(
@@ -199,6 +231,7 @@ export async function onRequestGet(context) {
   return Response.json({
     updatedAt: new Date().toISOString(),
     pair,
+    requestedPair,
     onlineCount,
     statuses,
     quotes,
