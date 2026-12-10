@@ -465,8 +465,10 @@ exports.handler = async event => {
     statuses[name] = results[index].status;
   });
 
+  // Só aceita cotações do par solicitado. Isso impede que uma resposta
+  // antiga ou incompatível de alguma corretora misture USDT com USDC.
   const quotes = results
-    .filter(result => result.quote)
+    .filter(result => result.quote && result.quote.pair === pair)
     .map(result => result.quote);
 
   const onlineCount = Object.values(statuses)
@@ -519,6 +521,7 @@ exports.handler = async event => {
     body: JSON.stringify({
       updatedAt: new Date().toISOString(),
       pair,
+      requestedPair: pair,
       onlineCount,
       statuses,
       quotes,
