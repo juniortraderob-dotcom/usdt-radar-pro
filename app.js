@@ -5,11 +5,49 @@ const names = [
 ];
 
 const tradeUrls = {
-  Binance: 'https://www.binance.com/pt-BR/trade/USDT_BRL?type=spot',
-  OKX: 'https://www.okx.com/trade-spot/usdt-brl',
-  Bybit: 'https://www.bybit.com/trade/spot/USDT/BRL',
-  Bitget: 'https://www.bitget.com/spot/USDTBRL'
+  Binance: {
+    'USDT/BRL': 'https://www.binance.com/pt-BR/trade/USDT_BRL?type=spot',
+    'USDC/BRL': 'https://www.binance.com/pt-BR/trade/USDC_BRL?type=spot'
+  },
+  OKX: {
+    'USDT/BRL': 'https://www.okx.com/trade-spot/usdt-brl',
+    'USDC/BRL': 'https://www.okx.com/trade-spot/usdc-brl'
+  },
+  Bybit: {
+    'USDT/BRL': 'https://www.bybit.com/trade/spot/USDT/BRL',
+    'USDC/BRL': 'https://www.bybit.com/trade/spot/USDC/BRL'
+  },
+  Bitget: {
+    'USDT/BRL': 'https://www.bitget.com/spot/USDTBRL',
+    'USDC/BRL': 'https://www.bitget.com/spot/USDCBRL'
+  }
 };
+
+const SUPPORTED_PAIRS = ['USDT/BRL', 'USDC/BRL'];
+
+function ensurePairOptions() {
+  const select = $('pair');
+  if (!select) return;
+
+  const current = SUPPORTED_PAIRS.includes(select.value)
+    ? select.value
+    : 'USDT/BRL';
+
+  select.replaceChildren();
+
+  SUPPORTED_PAIRS.forEach(pair => {
+    const option = document.createElement('option');
+    option.value = pair;
+    option.textContent = pair;
+    select.appendChild(option);
+  });
+
+  select.value = current;
+}
+
+function assetFromPair(pair) {
+  return String(pair || 'USDT/BRL').split('/')[0] || 'USDT';
+}
 
 let latestOpportunities = [];
 let latestStatuses = {};
@@ -133,11 +171,11 @@ function priceBRL(value) {
   });
 }
 
-function formatUSDT(value) {
+function formatAssetQuantity(value, pair) {
   return Number(value).toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 4
-  }) + ' USDT';
+  }) + ' ' + assetFromPair(pair);
 }
 
 function safe(value) {
@@ -272,8 +310,8 @@ function calculateOpportunities(quotes) {
 // BOTÕES DAS CORRETORAS
 // =====================================================
 
-function exchangeButton(name) {
-  const url = tradeUrls[name];
+function exchangeButton(name, pair) {
+  const url = tradeUrls[name]?.[pair];
 
   if (!url) return '';
 
@@ -304,7 +342,7 @@ function createMainCard(item, capital) {
       <div class="exchange-comparison">
 
         <div class="exchange-side buy-side">
-          <small>COMPRAR USDT</small>
+          <small>COMPRAR ${safe(assetFromPair(item.pair))}</small>
           <strong>${safe(item.buyExchange)}</strong>
           <span>ASK: ${priceBRL(item.ask)}</span>
         </div>
@@ -312,7 +350,7 @@ function createMainCard(item, capital) {
         <div class="exchange-arrow">→</div>
 
         <div class="exchange-side sell-side">
-          <small>VENDER USDT</small>
+          <small>VENDER ${safe(assetFromPair(item.pair))}</small>
           <strong>${safe(item.sellExchange)}</strong>
           <span>BID: ${priceBRL(item.bid)}</span>
         </div>
@@ -325,7 +363,7 @@ function createMainCard(item, capital) {
 
         <span>
           Quantidade estimada:
-          <b>${formatUSDT(quantity)}</b>
+          <b>${formatAssetQuantity(quantity, item.pair)}</b>
         </span>
 
         <span>
@@ -345,8 +383,8 @@ function createMainCard(item, capital) {
       </div>
 
       <div class="exchange-buttons">
-        ${exchangeButton(item.buyExchange)}
-        ${exchangeButton(item.sellExchange)}
+        ${exchangeButton(item.buyExchange, item.pair)}
+        ${exchangeButton(item.sellExchange, item.pair)}
       </div>
     </article>
   `;
@@ -409,8 +447,8 @@ function renderOtherOpportunities(items, capital) {
         </span>
 
         <span style="display:flex;gap:7px;flex-wrap:wrap">
-          ${exchangeButton(item.buyExchange)}
-          ${exchangeButton(item.sellExchange)}
+          ${exchangeButton(item.buyExchange, item.pair)}
+          ${exchangeButton(item.sellExchange, item.pair)}
         </span>
 
       </div>
@@ -756,11 +794,11 @@ function buildPositiveTelegramMessage(items, capital, threshold) {
       '',
       '━━━━━━━━━━━━━━━━━━',
       '',
-      `🛒 ${telegramBold('COMPRAR USDT')}`,
+      `🛒 ${telegramBold('COMPRAR ' + assetFromPair(item.pair))}`,
       `${telegramBold('Corretora:')} ${item.buyExchange}`,
       `${telegramBold('Preço ASK:')} ${priceBRL(item.ask)}`,
       '',
-      `💰 ${telegramBold('VENDER USDT')}`,
+      `💰 ${telegramBold('VENDER ' + assetFromPair(item.pair))}`,
       `${telegramBold('Corretora:')} ${item.sellExchange}`,
       `${telegramBold('Preço BID:')} ${priceBRL(item.bid)}`
     ].join('\n');
@@ -768,7 +806,7 @@ function buildPositiveTelegramMessage(items, capital, threshold) {
   });
 
   return [
-    `🟢 ${telegramBold('OPORTUNIDADE DE ARBITRAGEM — USDT RADAR PRO')}`,
+    `🟢 ${telegramBold('OPORTUNIDADE DE ARBITRAGEM — ' + (items[0]?.pair || 'USDT/BRL') + ' — USDT RADAR PRO')}`,
     '',
     sections.join('\n\n'),
     '',
@@ -1042,6 +1080,7 @@ async function refresh() {
 // INICIALIZAÇÃO
 // =====================================================
 
+ensurePairOptions();
 setupFilters();
 
 ensureAlertPanel();
