@@ -13,7 +13,8 @@ const binanceSymbols = {
   'USDT/BRL': 'USDTBRL',
   'USDT/BRLA': 'USDTBRLA',
   'USDT/BRL1': 'USDTBRL1',
-  'USDT/BRZ': 'USDTBRZ'
+  'USDT/BRZ': 'USDTBRZ',
+  'USDC/BRL': 'USDCBRL'
 };
 
 const timeout = 12000;
@@ -29,14 +30,7 @@ async function getJson(url, options = {}) {
   });
 
   if (!response.ok) {
-    let detail = '';
-    try {
-      detail = (await response.text()).replace(/[\\r\\n]/g, ' ').slice(0, 180);
-    } catch (_) {}
-
-    throw new Error(
-      `HTTP ${response.status}${detail ? `: ${detail}` : ''}`
-    );
+    throw new Error(`HTTP ${response.status}`);
   }
 
   return response.json();
@@ -196,14 +190,21 @@ async function getKrakenQuote(pair) {
 async function getBybitQuote(pair) {
   const symbol = pair.replace('/', '');
 
-  // A Bybit pode responder com erro para símbolos inexistentes.
-  // Consultamos o catálogo Spot e verificamos o símbolo localmente.
   const instruments = await getJson(
-    'https://api.bybit.com/v5/market/instruments-info?category=spot'
+    `https://api.bybit.com/v5/market/instruments-info?category=spot&symbol=${symbol}`
   );
 
   if (instruments.retCode !== 0) {
-    throw new Error(instruments.retMsg || 'Erro Bybit');
+    const message = String(instruments.retMsg || '');
+
+    // A Bybit pode responder com erro quando o símbolo não existe
+    // no mercado Spot. Nesse caso, isso significa par indisponível,
+    // não falha geral da integração.
+    if (/not supported symbols|symbol.*(not supported|invalid|not exist)/i.test(message)) {
+      return { status: 'Par não disponível', quote: null };
+    }
+
+    throw new Error(`Bybit (${instruments.retCode}): ${message || 'Erro ao consultar instrumentos'}`);
   }
 
   const market = instruments.result?.list?.find(
@@ -278,6 +279,11 @@ async function getRipioQuote(pair) {
 }
 
 async function getBitgetQuote(pair) {
+  // A Bitget não oferece o mercado Spot USDC/BRL.
+  if (pair === 'USDC/BRL') {
+    return { status: 'Par não disponível', quote: null };
+  }
+
   const symbol = pair.replace('/', '');
 
   const instruments = await getJson(
@@ -419,7 +425,8 @@ exports.handler = async event => {
     'USDT/BRL',
     'USDT/BRLA',
     'USDT/BRL1',
-    'USDT/BRZ'
+    'USDT/BRZ',
+    'USDC/BRL'
   ];
 
   const requestedPair =
